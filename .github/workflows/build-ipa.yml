@@ -28,16 +28,19 @@ jobs:
 
       - name: 构建（未签名）
         run: |
+          set -o pipefail
           cd THub_iOS
           xcodegen generate
           xcodebuild -project THub.xcodeproj -scheme THub -configuration Release \
             -sdk iphoneos -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tail -25
+            build 2>&1 | tail -60
           xcodebuild -project THub.xcodeproj -scheme THubParallel -configuration Release \
             -sdk iphoneos -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tail -25
+            build 2>&1 | tail -60
+          test -f build/Build/Products/Release-iphoneos/THub.app/THub
+          test -f build/Build/Products/Release-iphoneos/THubP.app/THubP
 
       - name: 打包 IPA
         run: |
