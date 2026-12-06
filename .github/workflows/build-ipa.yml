@@ -19,8 +19,9 @@ jobs:
       - name: 生成各尺寸图标
         run: |
           cd THub_iOS
-          python3 -m pip install --quiet pillow
-          python3 tools/make_icons.py
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet pillow
+          .venv/bin/python tools/make_icons.py
 
       - name: 安装 XcodeGen
         run: brew install xcodegen
