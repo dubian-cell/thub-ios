@@ -1,0 +1,73 @@
+name: build-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - name: 取源码
+        run: |
+          curl -fsSL https://fanarthub.dubian.xyz/static/dl/ios/src.zip -o src.zip
+          unzip -q src.zip
+          ls THub_iOS
+
+      - name: 生成各尺寸图标
+        run: |
+          cd THub_iOS
+          python3 -m pip install --quiet pillow
+          python3 tools/make_icons.py
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 构建（未签名）
+        run: |
+          cd THub_iOS
+          xcodegen generate
+          xcodebuild -project THub.xcodeproj -scheme THub -configuration Release \
+            -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -25
+          xcodebuild -project THub.xcodeproj -scheme THubParallel -configuration Release \
+            -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -25
+
+      - name: 打包 IPA
+        run: |
+          cd THub_iOS
+          mkdir -p out
+          for APP in THub THubP; do
+            mkdir -p "out/$APP/Payload"
+            cp -R "build/Build/Products/Release-iphoneos/$APP.app" "out/$APP/Payload/"
+            (cd "out/$APP" && zip -qr "../$APP.ipa" Payload)
+            rm -rf "out/$APP"
+          done
+          ls -lh out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa-unsigned
+          path: THub_iOS/out/*.ipa
+
+      - name: 回传到站点
+        run: |
+          cat > /tmp/k <<'KEYEOF'
+-----BEGIN OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+QyNTUxOQAAACDqqdtoHy+moUVWVu3T6kAdoAQnfGZvr4Uf4PTyE/zkNwAAAJDczqKf3M6i
+nwAAAAtzc2gtZWQyNTUxOQAAACDqqdtoHy+moUVWVu3T6kAdoAQnfGZvr4Uf4PTyE/zkNw
+AAAECGPRB8ZE2M4WEvKrnJ6T+wKaImp1dObwu5U5bqnZyVzuqp22gfL6ahRVZW7dPqQB2g
+BCd8Zm+vhR/g9PIT/OQ3AAAAB3RodWItY2kBAgMEBQY=
+-----END OPENSSH PRIVATE KEY-----
+KEYEOF
+          chmod 600 /tmp/k
+          ssh-keyscan -H 39.106.182.178 >> ~/.ssh/known_hosts 2>/dev/null
+          scp -i /tmp/k -o StrictHostKeyChecking=no THub_iOS/out/THub.ipa root@39.106.182.178:/opt/xxpictures/static/dl/ios/THub.ipa
+          scp -i /tmp/k -o StrictHostKeyChecking=no THub_iOS/out/THubP.ipa root@39.106.182.178:/opt/xxpictures/static/dl/ios/THubP.ipa
+          ssh -i /tmp/k -o StrictHostKeyChecking=no root@39.106.182.178 'ls -lh /opt/xxpictures/static/dl/ios/'
